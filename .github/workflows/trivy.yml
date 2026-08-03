@@ -12,6 +12,13 @@ name: Trivy scan (reusable)
 #
 # Blocks the build on CRITICAL (fixed) OS/library CVEs; reports HIGH non-blocking.
 # The calling repo's own .trivyignore (if present) is honoured automatically.
+#
+# skip-dirs excludes **/tests/fixtures — upstream packages (e.g. Drupal core's
+# package_manager module) ship fake composer lockfiles there as test data that
+# pin ancient, "vulnerable" versions (drupal/core 9.8.0 → CVE-2026-9082) though
+# the real installed package is patched. Those fixtures never execute at runtime.
+# Real lockfiles (composer.lock, package-lock.json at the image root) are still
+# scanned, so genuine dependency CVEs are unaffected.
 
 on:
   workflow_call:
@@ -50,6 +57,7 @@ jobs:
           severity: ${{ inputs.severity }}
           ignore-unfixed: true
           vuln-type: os,library
+          skip-dirs: "**/tests/fixtures"
 
       - name: Trivy report (HIGH, non-blocking)
         if: always()
@@ -64,3 +72,4 @@ jobs:
           severity: HIGH
           ignore-unfixed: true
           vuln-type: os,library
+          skip-dirs: "**/tests/fixtures"
