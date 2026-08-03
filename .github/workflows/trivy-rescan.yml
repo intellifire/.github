@@ -1,0 +1,62 @@
+name: Trivy re-scan (published images)
+
+# Weekly re-scan of already-published images. A build-time gate only checks an
+# image when it is (re)built; a CVE published to Trivy's DB AFTER a clean build
+# is never re-checked (this is exactly what let CVE-2026-53215 / -59873 through).
+# This job re-scans the current :latest of every service image and FAILS if a new
+# CRITICAL has appeared, so it surfaces in the Actions tab + failure notification.
+#
+# Each image's own .trivyignore lives in its service repo, not here, so this scan
+# does NOT apply suppressions — a suppressed-but-real CVE will still show up here
+# as a deliberate reminder to revisit it. Adjust if that proves too noisy.
+#
+# TODO: auto-open/update a tracking issue in intellifire_easymap3 on a new
+# CRITICAL — needs a token with issues:write on that repo (the default
+# GITHUB_TOKEN here can't write cross-repo). Failure notification covers v1.
+
+on:
+  schedule:
+    - cron: "0 13 * * 1" # Mondays 13:00 UTC
+  workflow_dispatch:
+
+jobs:
+  rescan:
+    runs-on: ubuntu-latest
+    permissions:
+      packages: read
+    strategy:
+      fail-fast: false
+      matrix:
+        # Published runtime images. Keep in sync as services are added/removed.
+        image:
+          - easymap3-backend
+          - easymap3-frontend
+          - intellifire-aff
+          - intellifire-bulletins
+          - intellifire-data-feeds
+          - intellifire-dutylogs
+          - intellifire-hotspots
+          - intellifire-lightning
+          - intellifire-mapgenerator
+          - intellifire-purple-air
+          - intellifire-rfbf
+          - intellifire-spotwx
+          - intellifire-weather-api
+          - intellifire-weather-collection
+          - intellifire-wildfire-harvester
+          - intellifire-cms-php
+          - intellifire-cms-nginx
+          - intellifire-cms-solr
+    steps:
+      - name: Trivy re-scan ${{ matrix.image }}:latest
+        uses: aquasecurity/trivy-action@v0.36.0
+        env:
+          TRIVY_USERNAME: ${{ github.actor }}
+          TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          image-ref: ghcr.io/intellifire/${{ matrix.image }}:latest
+          format: table
+          exit-code: "1"
+          severity: CRITICAL
+          ignore-unfixed: true
+          vuln-type: os,library

@@ -1,0 +1,66 @@
+name: Trivy scan (reusable)
+
+# Org-shared reusable Trivy gate. Each service's build-and-push workflow calls
+# this after it builds + pushes its image:
+#
+#   scan:
+#     needs: build-and-push
+#     permissions: { contents: read, packages: read }
+#     uses: intellifire/.github/.github/workflows/trivy.yml@main
+#     with:
+#       image: ghcr.io/intellifire/<image-name>:latest
+#
+# Blocks the build on CRITICAL (fixed) OS/library CVEs; reports HIGH non-blocking.
+# The calling repo's own .trivyignore (if present) is honoured automatically.
+
+on:
+  workflow_call:
+    inputs:
+      image:
+        description: "Full image ref to scan, e.g. ghcr.io/intellifire/foo:latest"
+        required: true
+        type: string
+      severity:
+        description: "Comma-separated severities that FAIL the build"
+        required: false
+        type: string
+        default: CRITICAL
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      # workflow_call runs in the CALLER's context, so this checks out the
+      # calling repo — giving Trivy that repo's .trivyignore (auto-detected).
+      - name: Checkout caller repo (for .trivyignore)
+        uses: actions/checkout@v6
+
+      - name: Trivy scan (block on ${{ inputs.severity }})
+        uses: aquasecurity/trivy-action@v0.36.0
+        env:
+          TRIVY_USERNAME: ${{ github.actor }}
+          TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          image-ref: ${{ inputs.image }}
+          format: table
+          exit-code: "1"
+          severity: ${{ inputs.severity }}
+          ignore-unfixed: true
+          vuln-type: os,library
+
+      - name: Trivy report (HIGH, non-blocking)
+        if: always()
+        uses: aquasecurity/trivy-action@v0.36.0
+        env:
+          TRIVY_USERNAME: ${{ github.actor }}
+          TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          image-ref: ${{ inputs.image }}
+          format: table
+          exit-code: "0"
+          severity: HIGH
+          ignore-unfixed: true
+          vuln-type: os,library
