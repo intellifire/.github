@@ -1,0 +1,66 @@
+name: Trivy third-party image scan (optics)
+
+# Weekly CVE visibility for third-party / upstream images we RUN but do NOT build.
+# The build gate (trivy.yml) only fires when we build an image, and the ghcr
+# rescan (trivy-rescan.yml) only scans ghcr.io/intellifire/* — so neither ever
+# looks at FusionAuth, GeoServer, Postgres, Grafana/Loki, etc. This fills that gap.
+#
+# NON-BLOCKING by design: we can't patch upstream images, only bump the pin. This
+# job exists for optics, not to gate. Each image's findings land in the run's Step
+# Summary (Actions UI). All images here are PUBLIC, so no registry token is needed
+# (unlike trivy-rescan.yml, which is blocked on GHCR_ORG_READ_TOKEN).
+#
+# Keep tags in sync with the pins in the service repos:
+#   fusionauth   intellifire_base/.env.template*        FUSIONAUTH_VERSION
+#   geoserver    intellifire_geoserver/.env.template*   GEOSERVER_VERSION
+#   grafana/loki intellifire_loki/docker-compose.yml
+#   opensearch / gotenberg / postgres / postgis   intellifire_base/docker-compose.yml
+#   redis        intellifire_cms/docker-compose.yml
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 14 * * 1" # Mondays 14:00 UTC
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        image:
+          - fusionauth/fusionauth-app:1.62.1
+          - docker.osgeo.org/geoserver:2.28.4
+          - postgis/postgis:18-3.6
+          - postgres:18
+          - opensearchproject/opensearch:2.11.0
+          - gotenberg/gotenberg:8
+          - redis:7-alpine
+          - grafana/grafana:12.0.0
+          - grafana/loki:3.3.2
+          - portainer/agent:lts
+          # weather_api's wx-api-proxy pins no tag (floats to :latest) — pin it, then fix here.
+          - nginx:latest
+    steps:
+      - name: Trivy scan ${{ matrix.image }} (CRITICAL,HIGH — non-blocking)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ${{ matrix.image }}
+          format: table
+          output: trivy.txt
+          exit-code: "0"
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          vuln-type: os,library
+
+      - name: Publish findings to job summary
+        if: always()
+        run: |
+          {
+            echo "### \`${{ matrix.image }}\`"
+            echo '```'
+            cat trivy.txt 2>/dev/null || echo "(scan produced no output)"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
