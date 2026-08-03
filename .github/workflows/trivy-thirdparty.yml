@@ -36,8 +36,8 @@ jobs:
           - postgis/postgis:18-3.6
           - postgres:18.4
           - opensearchproject/opensearch:2.11.0
-          - gotenberg/gotenberg:8
-          - redis:7-alpine
+          - gotenberg/gotenberg:8.34.0
+          - redis:7.4.10-alpine
           - grafana/grafana:12.0.0
           - grafana/loki:3.3.2
           - portainer/agent:lts
