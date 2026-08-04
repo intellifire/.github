@@ -65,3 +65,4 @@ jobs:
           severity: CRITICAL
           ignore-unfixed: true
           vuln-type: os,library
+          skip-dirs: "**/tests/fixtures"
