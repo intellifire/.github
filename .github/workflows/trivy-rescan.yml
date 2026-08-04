@@ -15,13 +15,13 @@ name: Trivy re-scan (published images)
 # GITHUB_TOKEN here can't write cross-repo). Failure notification covers v1.
 
 on:
-  # Schedule DISABLED until a cross-org package-read token is provisioned. The
+  # Enabled weekly. REQUIRES secret GHCR_ORG_READ_TOKEN (org-wide read:packages).The
   # default GITHUB_TOKEN in this repo can only pull THIS repo's packages, so
   # scanning other repos' private images fails with DENIED/UNAUTHORIZED. Add a
   # PAT (or GitHub App token) with read:packages org-wide as secret
   # `GHCR_ORG_READ_TOKEN`, set TRIVY_PASSWORD to it below, then re-enable this cron.
-  # schedule:
-  #   - cron: "0 13 * * 1" # Mondays 13:00 UTC
+  schedule:
+    - cron: "0 13 * * 1" # Mondays 13:00 UTC
   workflow_dispatch:
 
 jobs:
@@ -57,7 +57,7 @@ jobs:
         uses: aquasecurity/trivy-action@v0.36.0
         env:
           TRIVY_USERNAME: ${{ github.actor }}
-          TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+          TRIVY_PASSWORD: ${{ secrets.GHCR_ORG_READ_TOKEN }}
         with:
           image-ref: ghcr.io/intellifire/${{ matrix.image }}:latest
           format: table
