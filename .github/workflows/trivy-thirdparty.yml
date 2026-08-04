@@ -31,15 +31,15 @@ jobs:
       fail-fast: false
       matrix:
         image:
-          - fusionauth/fusionauth-app:1.62.1
+          - fusionauth/fusionauth-app:1.68.0
           - docker.osgeo.org/geoserver:2.28.4
           - postgis/postgis:18-3.6
           - postgres:18.4
-          - opensearchproject/opensearch:2.11.0
+          - opensearchproject/opensearch:2.19.6
           - gotenberg/gotenberg:8.34.0
           - redis:7.4.10-alpine
-          - grafana/grafana:12.0.0
-          - grafana/loki:3.3.2
+          - grafana/grafana:12.4.6
+          - grafana/loki:3.7.4
           - portainer/agent:lts
           # weather_api's wx-api-proxy (intellifire_weather_api/docker-compose.yml)
           - nginx:1.28-alpine
