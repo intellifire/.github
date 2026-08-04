@@ -57,7 +57,7 @@ jobs:
         uses: aquasecurity/trivy-action@v0.36.0
         env:
           TRIVY_USERNAME: ${{ github.actor }}
-          TRIVY_PASSWORD: ${{ secrets.GHCR_ORG_READ_TOKEN }}
+          TRIVY_PASSWORD: ${{ secrets.TRIVY_WEEKLY }}
         with:
           image-ref: ghcr.io/intellifire/${{ matrix.image }}:latest
           format: table
