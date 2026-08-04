@@ -41,8 +41,6 @@ jobs:
           - grafana/grafana:12.4.6
           - grafana/loki:3.7.4
           - portainer/agent:lts
-          # weather_api's wx-api-proxy (intellifire_weather_api/docker-compose.yml)
-          - nginx:1.28-alpine
     steps:
       - name: Trivy scan ${{ matrix.image }} (CRITICAL,HIGH — non-blocking)
         uses: aquasecurity/trivy-action@v0.36.0
