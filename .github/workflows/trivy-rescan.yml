@@ -49,6 +49,18 @@ jobs:
           - intellifire-weather-api
           - intellifire-weather-collection
           - intellifire-wildfire-harvester
+          # intellifire_services images; the intellifire-* names above stay until prod runs these.
+          - services-aff
+          - services-bulletins
+          - services-data-feeds
+          - services-hotspots
+          - services-lightning
+          - services-mapgenerator
+          - services-rfbf
+          - services-spotwx
+          - services-weather-api
+          - services-weather-collection
+          - services-wildfire-harvester
           - intellifire-cms-php
           - intellifire-cms-nginx
           - intellifire-cms-solr

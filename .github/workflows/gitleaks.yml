@@ -1,0 +1,109 @@
+name: Gitleaks (reusable)
+
+# Secret scan of the CALLING repo with the gitleaks container image (MIT). The
+# gitleaks-action needs a paid-for licence key on organisation repos; the image
+# does not.
+#
+#   gitleaks:
+#     permissions: { contents: read }
+#     uses: intellifire/.github/.github/workflows/gitleaks.yml@main
+#     secrets: inherit
+#
+# Pull requests: scans the PR's commits and FAILS on a finding, so a new secret
+# shows before merge. Scheduled and manual runs: scan the full history and keep
+# one "Gitleaks (<repo>): possible secrets in git history" issue in
+# intellifire/infrastructure, closed when clean. Issue writes use the
+# INFRA_ISSUES_TOKEN org secret and fail if it is missing.
+# Secrets are redacted (--redact) and the issue lists only rule, file, line,
+# commit and fingerprint, never the matched text. A finding that is not a secret
+# goes in the repo's .gitleaksignore as its fingerprint; gitleaks reads that file
+# and a .gitleaks.toml from the repo root.
+
+on:
+  workflow_call:
+    secrets:
+      INFRA_ISSUES_TOKEN:
+        description: "Fine-grained token with Issues read/write on intellifire/infrastructure"
+        required: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  LABEL: gitleaks
+  ISSUE_REPO: intellifire/infrastructure
+  GITLEAKS_IMAGE: zricethezav/gitleaks:v8.30.1
+  FILE_ISSUES: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+  RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+jobs:
+  gitleaks:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Scan (PR commits on pull requests, full history otherwise)
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          out="$RUNNER_TEMP/gitleaks"
+          mkdir -p "$out"
+          range=()
+          if [ -n "$BASE_SHA" ]; then range=(--log-opts="--no-merges $BASE_SHA..$HEAD_SHA"); fi
+          docker run --rm -v "$PWD:/repo:ro" -v "$out:/out" "$GITLEAKS_IMAGE" \
+            git /repo --redact --no-banner --exit-code 0 \
+            --report-format json --report-path /out/report.json "${range[@]}"
+          cp "$out/report.json" report.json
+
+      - name: Summarise, and on scheduled runs open, update or close the issue
+        env:
+          GH_TOKEN: ${{ secrets.INFRA_ISSUES_TOKEN }}
+        run: |
+          title="Gitleaks (${GITHUB_REPOSITORY#*/}): possible secrets in git history"
+          count=$(jq length report.json)
+          jq -r 'sort_by(.Date) | reverse | .[]
+                 | "| \(.RuleID) | \(.File) | \(.StartLine) | \(.Commit[0:7]) | \(.Date[0:10]) | `\(.Fingerprint)` |"' \
+            report.json > rows.md
+          {
+            echo "Gitleaks found $count possible secrets in the git history of ${GITHUB_REPOSITORY} (values redacted)."
+            echo
+            echo "For each: check whether it is a real secret. If it is, rotate it - it stays in git history. If it is not, add its fingerprint to \`.gitleaksignore\` in ${GITHUB_REPOSITORY}. Each scheduled run updates this issue and closes it when the scan is clean. Last run: $RUN_URL"
+            echo
+            echo "| Rule | File | Line | Commit | Date | Fingerprint |"
+            echo "|---|---|---|---|---|---|"
+            head -c 60000 rows.md
+          } > body.md
+          {
+            echo "### Gitleaks - $count findings"
+            if [ "$count" -gt 0 ]; then tail -n +5 body.md; fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$FILE_ISSUES" != true ]; then
+            # Pull request: a finding fails the check.
+            if [ "$count" -gt 0 ]; then
+              echo "::error::Gitleaks found $count possible secrets in this PR's commits"
+              exit 1
+            fi
+            exit 0
+          fi
+
+          if [ -z "$GH_TOKEN" ]; then echo "::error::INFRA_ISSUES_TOKEN secret is not available to this repo"; exit 1; fi
+          gh label create "$LABEL" -R "$ISSUE_REPO" --color B60205 --description "Gitleaks findings" --force >/dev/null 2>&1 || true
+          read -r num state < <(gh issue list -R "$ISSUE_REPO" --label "$LABEL" --state all --limit 1000 --json number,title,state \
+            | jq -r --arg t "$title" '[.[] | select(.title == $t)] | sort_by(.number) | last | "\(.number // "") \(.state // "")"')
+          if [ "$count" -gt 0 ]; then
+            if [ -z "$num" ]; then
+              gh issue create -R "$ISSUE_REPO" --title "$title" --label "$LABEL" --body-file body.md
+            else
+              if [ "$state" = CLOSED ]; then gh issue reopen "$num" -R "$ISSUE_REPO"; fi
+              gh issue edit "$num" -R "$ISSUE_REPO" --body-file body.md
+            fi
+          elif [ -n "$num" ] && [ "$state" = OPEN ]; then
+            gh issue close "$num" -R "$ISSUE_REPO" --comment "Gitleaks scan of ${GITHUB_REPOSITORY} is clean. $RUN_URL"
+          fi
